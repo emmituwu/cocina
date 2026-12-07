@@ -1,8 +1,11 @@
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated, List, Optional
 
 class IngredientsRequest(BaseModel):
-    ingredients: List[str]
+    # la descripción y los filtros: hasta 20 textos de hasta 300 caracteres
+    ingredients: List[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]] = Field(
+        min_length=1, max_length=20
+    )
 
 class RecipeResponse(BaseModel):
     id: Optional[int] = None

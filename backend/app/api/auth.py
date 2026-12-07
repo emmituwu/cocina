@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.orm import Session
-from typing import List
 import logging
 
 from app.core.database import get_db
@@ -49,13 +48,10 @@ async def register(user_data: UserRegister, db: Session = Depends(get_db)):
             )
         
         # Validar longitud máxima (bcrypt tiene límite de 72 bytes)
-        password_bytes = len(user_data.password.encode('utf-8'))
-        logger.info(f"Longitud de contraseña en bytes: {password_bytes}, en caracteres: {len(user_data.password)}")
-        
-        if password_bytes > 72:
+        if len(user_data.password.encode('utf-8')) > 72:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"La contraseña es demasiado larga ({password_bytes} bytes). Máximo permitido: 72 bytes."
+                detail="La contraseña es demasiado larga. Máximo: 72 caracteres."
             )
         
         # Crear nuevo usuario
@@ -101,7 +97,7 @@ async def register(user_data: UserRegister, db: Session = Depends(get_db)):
         logger.error(f"Error al registrar usuario: {error_msg}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error interno del servidor: {error_msg}"
+            detail="No se pudo crear la cuenta. Intentá de nuevo más tarde."
         )
 
 @router.post("/login", response_model=Token)
@@ -132,11 +128,7 @@ async def get_current_user_info(current_user: User = Depends(get_current_user)):
     """
     return user_to_response(current_user)
 
-@router.get("/users", response_model=List[UserResponse])
-async def get_all_users(db: Session = Depends(get_db)):
-    """
-    Obtiene todos los usuarios registrados (solo para desarrollo/administración)
-    """
-    users = db.query(User).filter(User.is_active == True).all()
-    return [user_to_response(user) for user in users]
+# Antes había una ruta GET /auth/users que devolvía todos los usuarios con sus
+# mails a cualquiera, sin pedir sesión. Se sacó: para ver los usuarios en
+# desarrollo, consultá la base directamente (ver VER_USUARIOS.md).
 

@@ -1,3 +1,10 @@
+import os
+import sys
+
+# Prevenir la generación de archivos __pycache__
+os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
+sys.dont_write_bytecode = True
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import logging

@@ -4,11 +4,20 @@ Sistema que recomienda recetas personalizadas basadas en los ingredientes que ti
 
 ## ✨ Características
 
-- 🎯 **Recomendaciones con IA**: Genera recetas únicas usando OpenAI GPT
-- 📊 **Base de datos PostgreSQL**: Almacena recetas generadas como respaldo
-- 🎨 **Interfaz moderna**: Frontend React con diseño atractivo y responsive
-- ⚡ **API REST**: Backend FastAPI para gestión de recetas
-- 🔄 **Persistencia**: Guarda todas las recetas generadas en la base de datos
+- 🎯 **Recomendaciones con IA**: Primero busca entre recetas precargadas; si ninguna coincide, genera una nueva con OpenAI GPT
+- 🛟 **Receta de respaldo**: Si la IA falla o no está configurada, igual devuelve una receta
+- 🔐 **Cuentas de usuario**: Registro e inicio de sesión con contraseñas hasheadas (bcrypt) y tokens JWT
+- 📊 **Base de datos PostgreSQL**: Guarda los usuarios
+- 🎨 **Interfaz moderna**: Frontend React con diseño responsive
+- ⚡ **API REST**: Backend FastAPI
+
+## 🔒 Seguridad
+
+- Generar recetas pide sesión, así nadie puede gastar el crédito de OpenAI desde afuera.
+- Los pedidos tienen límite de tamaño: hasta 20 textos de hasta 300 caracteres.
+- No hay ninguna ruta pública que liste usuarios. Para verlos en desarrollo, se consulta la base (ver `VER_USUARIOS.md`).
+- Los tokens se firman con `SECRET_KEY` del `.env`. No hay clave escrita en el código.
+- Los errores no muestran detalles internos del servidor.
 
 ## 🚀 Tecnologías
 
@@ -68,13 +77,16 @@ CREATE DATABASE recetas_db;
 
 ### 4. Configurar Variables de Entorno
 
-Crea un archivo `.env` en la carpeta `backend/` basándote en `.env.example`:
+Crea un archivo `.env` en la carpeta `backend/` basándote en `backend/.env.example`:
 
 ```bash
 # backend/.env
 DATABASE_URL=postgresql://tu_usuario:tu_contraseña@localhost:5432/recetas_db
 OPENAI_API_KEY=tu_api_key_de_openai
+SECRET_KEY=una_clave_larga_y_aleatoria
 ```
+
+Para generar `SECRET_KEY`: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Si falta, el backend inventa una al arrancar y las sesiones se cierran cada vez que se reinicia.
 
 ### 5. Configurar Frontend
 
@@ -117,8 +129,9 @@ El frontend estará disponible en: `http://localhost:3000`
 ## 📖 Uso
 
 1. Abre tu navegador en `http://localhost:3000`
-2. Ingresa los ingredientes que tienes disponibles (uno por uno)
-3. Haz clic en "🍽️ Generar Receta"
+2. Crea una cuenta o inicia sesión
+3. Describe qué querés comer o qué ingredientes tenés, y elegí filtros si querés
+4. Haz clic en "🍽️ Generar Receta"
 4. ¡Disfruta de tu receta personalizada generada por IA!
 
 ## 📁 Estructura del Proyecto
@@ -146,13 +159,19 @@ comida/
 
 ## 🔌 API Endpoints
 
-### POST `/recipes/recommend`
-Genera una receta basada en ingredientes proporcionados.
+### POST `/auth/register` y POST `/auth/login`
+Crean una cuenta e inician sesión. El login devuelve un token JWT.
 
-**Request Body:**
+### GET `/auth/me`
+Devuelve el usuario de la sesión. Pide el token.
+
+### POST `/recipes/recommend`
+Busca o genera una receta. Pide el token en el header `Authorization: Bearer <token>`.
+
+**Request Body** (el primer texto es la descripción; los demás, filtros):
 ```json
 {
-  "ingredients": ["pollo", "tomate", "cebolla"]
+  "ingredients": ["pollo con tomate y cebolla", "30 Minutos"]
 }
 ```
 
@@ -203,7 +222,6 @@ Obtiene una receta específica por ID.
 ## 📝 Notas
 
 - Las recetas se generan usando OpenAI GPT-3.5-turbo
-- Todas las recetas generadas se guardan automáticamente en PostgreSQL
 - El sistema puede sugerir ingredientes adicionales comunes (sal, aceite, especias)
 - Si la IA falla, se genera una receta básica como respaldo
 

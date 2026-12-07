@@ -46,8 +46,9 @@ function Login() {
   return (
     <div className="auth-container">
       <div className="auth-card">
-        <h1>Iniciar Sesión</h1>
-        <p>Ingresa tus credenciales para acceder</p>
+        <div className="auth-logo">
+          <img src="/logo.png" alt="Smart Chef" className="login-logo" />
+        </div>
 
         {error && (
           <div className="error-message">
@@ -80,14 +81,14 @@ function Login() {
             />
           </div>
 
+          <p className="auth-link">
+            ¿No tienes cuenta? <a href="/register">Regístrate aquí</a>
+          </p>
+
           <button type="submit" disabled={loading} className="btn-primary">
             {loading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
           </button>
         </form>
-
-        <p className="auth-link">
-          ¿No tienes cuenta? <a href="/register">Regístrate aquí</a>
-        </p>
       </div>
     </div>
   )

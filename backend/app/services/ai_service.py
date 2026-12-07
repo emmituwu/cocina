@@ -18,30 +18,43 @@ async def generate_recipe_with_ai(ingredients: list) -> dict:
     Genera una receta usando IA basada en los ingredientes proporcionados
     """
     try:
-        # Verificar que el cliente de OpenAI esté configurado
+        # verificar que el cliente de OpenAI este configurado
         if not client:
             logger.warning("OpenAI no configurado, usando receta de respaldo")
             return create_fallback_recipe(ingredients)
         
-        ingredients_str = ", ".join(ingredients)
+        # Separar la descripción del usuario de los filtros
+        user_description = ingredients[0] if ingredients else ""
+        filters = ingredients[1:] if len(ingredients) > 1 else []
         
-        prompt = f"""Eres un chef profesional experto con años de experiencia. El usuario tiene los siguientes ingredientes: {ingredients_str}
+        # crear contexto para el prompt
+        context_parts = []
+        if user_description:
+            context_parts.append(f"Descripción del usuario: {user_description}")
+        if filters:
+            context_parts.append(f"Filtros/preferencias: {', '.join(filters)}")
+        
+        context = ". ".join(context_parts)
+        
+        prompt = f"""Eres un chef profesional experto. El usuario quiere una receta con las siguientes especificaciones: {context}
 
-Tu tarea es crear una receta deliciosa, profesional y completamente detallada usando principalmente estos ingredientes. 
-Puedes sugerir algunos ingredientes adicionales básicos comunes (sal, aceite, especias básicas) si son necesarios, 
-pero el plato debe poder hacerse principalmente con los ingredientes proporcionados.
+Tu tarea es crear una receta deliciosa, profesional y detallada basada en la descripción del usuario.
 
-IMPORTANTE - INSTRUCCIONES MUY DETALLADAS:
-Las instrucciones deben ser EXTREMADAMENTE detalladas y elaboradas. Cada paso debe explicar:
+IMPORTANTE - INTERPRETACIÓN DE LA DESCRIPCIÓN:
+- Analiza la descripción completa del usuario para entender el contexto
+- Si menciona un tipo de comida (ej: "desayuno rápido", "curry vegetariano"), crea una receta apropiada para ese tipo
+- Extrae SOLO los ingredientes reales mencionados (NO trates adjetivos como "rápido", "fácil", "caliente" como ingredientes)
+- Si el usuario menciona un método de cocción o tipo de cocina, incorpóralo en la receta
+- Los filtros indican preferencias dietéticas o de cocción que debes respetar
+
+INSTRUCCIONES PARA LAS RECETAS:
+Las instrucciones deben ser claras y detalladas. Cada paso debe explicar:
 - QUÉ hacer exactamente
 - CÓMO hacerlo (técnicas culinarias)
 - CUÁNTO tiempo (si es relevante)
 - A QUÉ temperatura o fuego
 - CÓMO saber cuando está listo (pistas visuales, olores, texturas)
-- Errores comunes a evitar
-- Tips profesionales de chef
 
-Cada paso debe ser suficientemente detallado para que una persona sin experiencia culinaria pueda seguir la receta perfectamente.
 
 Responde SOLO con un JSON válido con la siguiente estructura exacta (sin texto adicional):
 {{
@@ -49,9 +62,9 @@ Responde SOLO con un JSON válido con la siguiente estructura exacta (sin texto 
     "description": "Descripción breve y atractiva de la receta (2-3 líneas)",
     "ingredients": ["ingrediente1 con cantidad (ej: '2 huevos grandes', '1 cebolla mediana picada', '200g de panceta')", "ingrediente2", ...],
     "instructions": [
-        "Paso 1: Muy detallado con técnicas, tiempos, temperaturas y pistas visuales",
-        "Paso 2: Muy detallado con técnicas, tiempos, temperaturas y pistas visuales",
-        "Paso 3: Muy detallado...",
+        "Paso 1: Detallado con técnicas, tiempos, temperaturas y pistas visuales",
+        "Paso 2: Detallado con técnicas, tiempos, temperaturas y pistas visuales",
+        "Paso 3: Detallado...",
         ...
     ],
     "cooking_time": "Tiempo total de cocción (ej: '25 minutos' o '45 minutos')",
@@ -64,15 +77,15 @@ Responde SOLO con un JSON válido con la siguiente estructura exacta (sin texto 
 REGLAS CRÍTICAS:
 - Responde SOLO con el JSON, sin explicaciones adicionales ni texto fuera del JSON
 - Los ingredientes deben incluir CANTIDADES específicas y preparación si aplica (ej: "2 huevos grandes", "1 cebolla mediana picada en cubos pequeños", "200g de panceta cortada en tiras")
-- Las instrucciones deben ser PASO A PASO, CADA PASO MUY DETALLADO (mínimo 6-10 pasos detallados)
-- En cada paso explica: técnica culinaria, temperatura/fuego, tiempo, cómo saber cuando está listo
-- Incluye tips profesionales y advertencias sobre errores comunes
+- Las instrucciones deben ser PASO A PASO y detalladas (mínimo 6-8 pasos)
+- NO incluyas ingredientes que no tengan sentido (como "rápido" o "fácil" como ingredientes)
+- Solo usa TIP/IMPORTANTE/CUIDADO cuando sea realmente necesario, no en cada paso
 - Sé creativo pero profesional, haz que la receta suene deliciosa"""
 
         response = client.chat.completions.create(
             model="gpt-3.5-turbo",
             messages=[
-                {"role": "system", "content": "Eres un chef profesional con años de experiencia, especializado en crear recetas deliciosas, saludables y EXTREMADAMENTE detalladas. Tus instrucciones son tan precisas que cualquier persona, incluso sin experiencia culinaria, puede seguir la receta perfectamente. Cada paso incluye técnicas, temperaturas, tiempos, pistas visuales y tips profesionales. Siempre respondes SOLO con JSON válido, sin texto adicional."},
+                {"role": "system", "content": "Eres un chef profesional con años de experiencia. Creas recetas deliciosas, saludables y detalladas que cualquier persona puede seguir. Analizas cuidadosamente las descripciones del usuario para entender el contexto y crear recetas coherentes. Solo usas TIP, IMPORTANTE o CUIDADO cuando realmente sea necesario y útil. Extraes solo ingredientes reales, no tratas adjetivos como ingredientes. Siempre respondes SOLO con JSON válido, sin texto adicional."},
                 {"role": "user", "content": prompt}
             ],
             temperature=0.8,
@@ -125,18 +138,28 @@ def create_fallback_recipe(ingredients: list) -> dict:
     """
     Crea una receta básica como respaldo si la IA falla
     """
+    # Extraer descripción del usuario y filtros
+    user_description = ingredients[0] if ingredients else "ingredientes disponibles"
+    filters = ingredients[1:] if len(ingredients) > 1 else []
+    
+    # Crear nombre de la receta
+    if len(user_description) < 50:
+        recipe_name = f"Receta con {user_description[:40]}"
+    else:
+        recipe_name = "Receta personalizada"
+    
     return {
-        "name": f"Plato con {', '.join(ingredients[:3])}",
-        "description": f"Una receta simple y deliciosa preparada con {', '.join(ingredients)}. Perfecta para una comida rápida y satisfactoria.",
-        "ingredients": ingredients + ["Sal al gusto", "Aceite de oliva", "Pimienta negra"],
+        "name": recipe_name,
+        "description": f"Una receta simple y deliciosa basada en {user_description}. Perfecta para una comida rápida y satisfactoria.",
+        "ingredients": ["Ingredientes según disponibilidad", "Sal al gusto", "Aceite de oliva", "Pimienta negra"] + filters,
         "instructions": [
-            f"Preparación inicial: Lava y seca bien todos los ingredientes frescos ({', '.join(ingredients)}). Corta los ingredientes siguiendo las indicaciones de tamaño especificadas. TIP: Ten todos los ingredientes listos antes de empezar a cocinar (mise en place) para que el proceso sea más fluido.",
-            "Calentar la sartén: Coloca una sartén o wok grande sobre fuego medio-alto y deja calentar durante 1-2 minutos. Vierte 2-3 cucharadas de aceite de oliva y espera a que el aceite esté caliente (deberías ver pequeñas ondas en el aceite, esto toma unos 30 segundos). IMPORTANTE: No pongas los ingredientes hasta que el aceite esté caliente, de lo contrario se empaparán en grasa.",
-            f"Sofreír base aromática: Si tienes cebolla o ajo, añádelos primero al aceite caliente y revuelve constantemente durante 2-3 minutos hasta que estén translúcidos y fragantes. La cebolla debe estar suave pero no dorada todavía. TIP: Si se queman las cebollas, el sabor amargo arruinará el plato.",
-            f"Cocinar ingredientes principales: Agrega los ingredientes principales ({', '.join(ingredients[:3])}) en orden de cocción, empezando por los que requieren más tiempo. Revuelve o agita la sartén constantemente para que se cocinen de manera uniforme. COCCIÓN: Mantén el fuego entre medio y medio-alto, esto toma aproximadamente 8-12 minutos dependiendo de los ingredientes.",
-            "Desarrollo de sabores: Una vez que los ingredientes principales estén cocidos (deben estar tiernos pero no blandos), baja el fuego a medio y deja cocinar otros 5-7 minutos para que los sabores se integren. TIP: Si sientes que se está secando demasiado, añade 1-2 cucharadas de agua o caldo.",
-            "Finalización y sazonado: Retira del fuego y sazona con sal y pimienta negra recién molida al gusto. Prueba y ajusta los condimentos. TIP PROFESIONAL: Sazona gradualmente, prueba cada vez. Es más fácil agregar sal que quitarla.",
-            "Emplatado y presentación: Sirve inmediatamente mientras está caliente en platos precalentados si es posible. Decora con hierbas frescas si las tienes. DISFRUTA: Esta receta es mejor recién hecha, cuando todos los sabores están en su punto máximo."
+            "Preparación inicial: Lava y seca bien todos los ingredientes frescos. Corta los ingredientes siguiendo las indicaciones de tamaño especificadas. Ten todos los ingredientes listos antes de empezar a cocinar para que el proceso sea más fluido.",
+            "Calentar la sartén: Coloca una sartén o wok grande sobre fuego medio-alto y deja calentar durante 1-2 minutos. Vierte 2-3 cucharadas de aceite de oliva y espera a que el aceite esté caliente (deberías ver pequeñas ondas en el aceite, esto toma unos 30 segundos). No agregues los ingredientes hasta que el aceite esté caliente, de lo contrario se empaparán en grasa.",
+            "Sofreír base aromática: Si tienes cebolla o ajo, añádelos primero al aceite caliente y revuelve constantemente durante 2-3 minutos hasta que estén translúcidos y fragantes. La cebolla debe estar suave pero no dorada todavía.",
+            "Cocinar ingredientes principales: Agrega los ingredientes principales en orden de cocción, empezando por los que requieren más tiempo. Revuelve o agita la sartén constantemente para que se cocinen de manera uniforme. Mantén el fuego entre medio y medio-alto, esto toma aproximadamente 8-12 minutos dependiendo de los ingredientes.",
+            "Desarrollo de sabores: Una vez que los ingredientes principales estén cocidos (deben estar tiernos pero no blandos), baja el fuego a medio y deja cocinar otros 5-7 minutos para que los sabores se integren. Si sientes que se está secando demasiado, añade 1-2 cucharadas de agua o caldo.",
+            "Finalización y sazonado: Retira del fuego y sazona con sal y pimienta negra recién molida al gusto. Prueba y ajusta los condimentos gradualmente, es más fácil agregar sal que quitarla.",
+            "Emplatado y presentación: Sirve inmediatamente mientras está caliente en platos precalentados si es posible. Decora con hierbas frescas si las tienes. Esta receta es mejor recién hecha, cuando todos los sabores están en su punto máximo."
         ],
         "cooking_time": "20 minutos",
         "prep_time": "10 minutos",
@@ -144,4 +167,7 @@ def create_fallback_recipe(ingredients: list) -> dict:
         "servings": "2-3 porciones",
         "calories": "Aproximadamente 400-500 kcal por porción"
     }
+
+
+
 

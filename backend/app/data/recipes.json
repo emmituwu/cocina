@@ -1,0 +1,84 @@
+[
+  {
+    "name": "Receta 1",
+    "description": "Descripción de la receta 1",
+    "ingredients": [
+      "Ingrediente 1",
+      "Ingrediente 2",
+      "Ingrediente 3"
+    ],
+    "instructions": [
+      "Paso 1: Descripción detallada",
+      "Paso 2: Descripción detallada",
+      "Paso 3: Descripción detallada"
+    ],
+    "cooking_time": "20 minutos",
+    "prep_time": "10 minutos",
+    "difficulty": "Fácil",
+    "servings": "2 porciones",
+    "calories": "400 kcal por porción",
+    "keywords": ["palabra clave 1", "palabra clave 2", "palabra clave 3"]
+  },
+  {
+    "name": "Receta 2",
+    "description": "Descripción de la receta 2",
+    "ingredients": [
+      "Ingrediente 1",
+      "Ingrediente 2",
+      "Ingrediente 3"
+    ],
+    "instructions": [
+      "Paso 1: Descripción detallada",
+      "Paso 2: Descripción detallada",
+      "Paso 3: Descripción detallada"
+    ],
+    "cooking_time": "25 minutos",
+    "prep_time": "15 minutos",
+    "difficulty": "Medio",
+    "servings": "3 porciones",
+    "calories": "450 kcal por porción",
+    "keywords": ["palabra clave 1", "palabra clave 2", "palabra clave 3"]
+  },
+  {
+    "name": "Receta 3",
+    "description": "Descripción de la receta 3",
+    "ingredients": [
+      "Ingrediente 1",
+      "Ingrediente 2",
+      "Ingrediente 3"
+    ],
+    "instructions": [
+      "Paso 1: Descripción detallada",
+      "Paso 2: Descripción detallada",
+      "Paso 3: Descripción detallada"
+    ],
+    "cooking_time": "30 minutos",
+    "prep_time": "10 minutos",
+    "difficulty": "Fácil",
+    "servings": "4 porciones",
+    "calories": "350 kcal por porción",
+    "keywords": ["palabra clave 1", "palabra clave 2", "palabra clave 3"]
+  },
+  {
+    "name": "Receta 4",
+    "description": "Descripción de la receta 4",
+    "ingredients": [
+      "Ingrediente 1",
+      "Ingrediente 2",
+      "Ingrediente 3"
+    ],
+    "instructions": [
+      "Paso 1: Descripción detallada",
+      "Paso 2: Descripción detallada",
+      "Paso 3: Descripción detallada"
+    ],
+    "cooking_time": "35 minutos",
+    "prep_time": "20 minutos",
+    "difficulty": "Medio",
+    "servings": "2 porciones",
+    "calories": "500 kcal por porción",
+    "keywords": ["palabra clave 1", "palabra clave 2", "palabra clave 3"]
+  }
+]
+
+

@@ -1,7 +1,10 @@
 """
 Configuración centralizada del backend
 """
+import logging
 import os
+import secrets
+
 from dotenv import load_dotenv
 
 def load_env():
@@ -18,7 +21,15 @@ def load_env():
 load_env()
 
 # Variables de configuración
-SECRET_KEY = os.getenv("SECRET_KEY", "tu-clave-secreta-super-segura-cambiar-en-produccion")
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    # Antes había una clave fija escrita acá, y con ella cualquiera podía
+    # fabricar un token válido. Ahora, si falta, se inventa una al arrancar:
+    # funciona, pero las sesiones se cierran cada vez que se reinicia.
+    SECRET_KEY = secrets.token_urlsafe(48)
+    logging.getLogger(__name__).warning(
+        "Falta SECRET_KEY en .env: se generó una temporal. Las sesiones se cierran al reiniciar."
+    )
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "sqlite:///./recetas.db"

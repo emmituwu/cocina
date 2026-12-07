@@ -26,8 +26,10 @@ Abre **Git Bash** o **PowerShell** y ejecuta:
 ```bash
 cd ~/Desktop/comida/backend
 source venv/Scripts/activate
-python main.py
+python -B main.py
 ```
+
+**Nota:** El flag `-B` previene la generación de archivos `__pycache__`
 
 **IMPORTANTE:**
 - ✅ Debes ver `(venv)` al inicio del prompt después de activar
@@ -64,7 +66,7 @@ Abre tu navegador y ve a:
 
 ### Terminal 1 - Backend:
 ```bash
-cd ~/Desktop/comida/backend && source venv/Scripts/activate && python main.py
+cd ~/Desktop/comida/backend && source venv/Scripts/activate && python -B main.py
 ```
 
 ### Terminal 2 - Frontend:
