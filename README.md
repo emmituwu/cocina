@@ -2,6 +2,8 @@
 
 Sistema que recomienda recetas personalizadas basadas en los ingredientes que tienes disponibles, utilizando Inteligencia Artificial para generar recetas creativas y deliciosas.
 
+![Demo: se describe un desayuno rápido con huevos, se elige el filtro Comida Rápida y aparece la receta con ingredientes y pasos](docs/demo.gif)
+
 ## ✨ Características
 
 - 🎯 **Recomendaciones con IA**: Primero busca entre recetas precargadas; si ninguna coincide, genera una nueva con OpenAI GPT
