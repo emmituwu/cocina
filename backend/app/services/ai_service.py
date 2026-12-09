@@ -1,173 +1,102 @@
+"""
+Genera recetas con la API de OpenAI.
+
+La respuesta se pide con Structured Outputs (un JSON Schema estricto), así que
+siempre llega con los campos que espera la app. Si la IA no está configurada o
+falla, se lanza AIUnavailable y la API responde un error claro en lugar de
+inventar una receta genérica.
+"""
 import json
-from openai import OpenAI
 import logging
-from app.core.config import OPENAI_API_KEY
+
+from openai import AsyncOpenAI
+
+from app.core.config import OPENAI_API_KEY, OPENAI_MODEL
 
 logger = logging.getLogger(__name__)
 
-# Inicializar cliente de OpenAI
-api_key = OPENAI_API_KEY
-if not api_key:
-    logger.warning("OPENAI_API_KEY no encontrada en variables de entorno. Las recetas usarán el modo fallback.")
-    client = None
-else:
-    client = OpenAI(api_key=api_key)
-
-async def generate_recipe_with_ai(ingredients: list) -> dict:
-    """
-    Genera una receta usando IA basada en los ingredientes proporcionados
-    """
-    try:
-        # verificar que el cliente de OpenAI este configurado
-        if not client:
-            logger.warning("OpenAI no configurado, usando receta de respaldo")
-            return create_fallback_recipe(ingredients)
-        
-        # Separar la descripción del usuario de los filtros
-        user_description = ingredients[0] if ingredients else ""
-        filters = ingredients[1:] if len(ingredients) > 1 else []
-        
-        # crear contexto para el prompt
-        context_parts = []
-        if user_description:
-            context_parts.append(f"Descripción del usuario: {user_description}")
-        if filters:
-            context_parts.append(f"Filtros/preferencias: {', '.join(filters)}")
-        
-        context = ". ".join(context_parts)
-        
-        prompt = f"""Eres un chef profesional experto. El usuario quiere una receta con las siguientes especificaciones: {context}
-
-Tu tarea es crear una receta deliciosa, profesional y detallada basada en la descripción del usuario.
-
-IMPORTANTE - INTERPRETACIÓN DE LA DESCRIPCIÓN:
-- Analiza la descripción completa del usuario para entender el contexto
-- Si menciona un tipo de comida (ej: "desayuno rápido", "curry vegetariano"), crea una receta apropiada para ese tipo
-- Extrae SOLO los ingredientes reales mencionados (NO trates adjetivos como "rápido", "fácil", "caliente" como ingredientes)
-- Si el usuario menciona un método de cocción o tipo de cocina, incorpóralo en la receta
-- Los filtros indican preferencias dietéticas o de cocción que debes respetar
-
-INSTRUCCIONES PARA LAS RECETAS:
-Las instrucciones deben ser claras y detalladas. Cada paso debe explicar:
-- QUÉ hacer exactamente
-- CÓMO hacerlo (técnicas culinarias)
-- CUÁNTO tiempo (si es relevante)
-- A QUÉ temperatura o fuego
-- CÓMO saber cuando está listo (pistas visuales, olores, texturas)
+client = AsyncOpenAI(api_key=OPENAI_API_KEY, timeout=45, max_retries=1) if OPENAI_API_KEY else None
+if not client:
+    logger.warning("Falta OPENAI_API_KEY: solo van a andar las recetas precargadas.")
 
 
-Responde SOLO con un JSON válido con la siguiente estructura exacta (sin texto adicional):
-{{
-    "name": "Nombre de la receta",
-    "description": "Descripción breve y atractiva de la receta (2-3 líneas)",
-    "ingredients": ["ingrediente1 con cantidad (ej: '2 huevos grandes', '1 cebolla mediana picada', '200g de panceta')", "ingrediente2", ...],
-    "instructions": [
-        "Paso 1: Detallado con técnicas, tiempos, temperaturas y pistas visuales",
-        "Paso 2: Detallado con técnicas, tiempos, temperaturas y pistas visuales",
-        "Paso 3: Detallado...",
-        ...
+class AIUnavailable(Exception):
+    """La IA no está configurada o no pudo generar la receta."""
+
+
+TEXT = {"type": "string"}
+LIST = {"type": "array", "items": TEXT}
+
+RECIPE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": TEXT,
+        "description": TEXT,
+        "ingredients": LIST,
+        "instructions": LIST,
+        "cooking_time": TEXT,
+        "prep_time": TEXT,
+        "difficulty": {"type": "string", "enum": ["Fácil", "Media", "Difícil"]},
+        "servings": TEXT,
+        "calories": TEXT,
+    },
+    "required": [
+        "name", "description", "ingredients", "instructions",
+        "cooking_time", "prep_time", "difficulty", "servings", "calories",
     ],
-    "cooking_time": "Tiempo total de cocción (ej: '25 minutos' o '45 minutos')",
-    "prep_time": "Tiempo de preparación previa (ej: '15 minutos')",
-    "difficulty": "Fácil/Medio/Difícil",
-    "servings": "Para cuántas personas (ej: '2 personas', '4 porciones', '3-4 raciones')",
-    "calories": "Calorías aproximadas por porción (ej: '350 kcal por porción' o '450-500 calorías')"
-}}
+    "additionalProperties": False,
+}
 
-REGLAS CRÍTICAS:
-- Responde SOLO con el JSON, sin explicaciones adicionales ni texto fuera del JSON
-- Los ingredientes deben incluir CANTIDADES específicas y preparación si aplica (ej: "2 huevos grandes", "1 cebolla mediana picada en cubos pequeños", "200g de panceta cortada en tiras")
-- Las instrucciones deben ser PASO A PASO y detalladas (mínimo 6-8 pasos)
-- NO incluyas ingredientes que no tengan sentido (como "rápido" o "fácil" como ingredientes)
-- Solo usa TIP/IMPORTANTE/CUIDADO cuando sea realmente necesario, no en cada paso
-- Sé creativo pero profesional, haz que la receta suene deliciosa"""
+SYSTEM_PROMPT = """Sos un chef que escribe recetas caseras claras, en español.
+Recibís lo que la persona tiene ganas de comer (o los ingredientes que tiene) y,
+a veces, filtros como "Vegetariano" o "30 Minutos". Los filtros son obligatorios.
 
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
+Reglas:
+- Usá los ingredientes que nombra la persona como base. Podés sumar básicos de alacena (sal, aceite, especias).
+- Palabras como "rápido", "fácil" o "algo rico" describen la receta: no son ingredientes.
+- Cada ingrediente lleva cantidad: "2 huevos", "200 g de arroz", "1 cebolla picada".
+- Entre 5 y 9 pasos. Cada paso dice qué hacer, a qué fuego y cómo darse cuenta de que está listo.
+- Los tiempos van como "15 minutos"; las porciones como "2 porciones"; las calorías como "450 kcal por porción".
+- Si el pedido no tiene nada que ver con comida, igual proponé una receta simple relacionada."""
+
+REMIX_HINT = "Ya le mostraste una receta para este pedido. Ahora proponé otra distinta (otro plato o técnica)."
+
+
+async def generate_recipe_with_ai(description: str, filters: list[str], remix: bool = False) -> dict:
+    if not client:
+        raise AIUnavailable("La IA no está configurada.")
+
+    pedido = f"Pedido: {description}"
+    if filters:
+        pedido += f"\nFiltros: {', '.join(filters)}"
+    if remix:
+        pedido += f"\n{REMIX_HINT}"
+
+    try:
+        response = await client.chat.completions.create(
+            model=OPENAI_MODEL,
             messages=[
-                {"role": "system", "content": "Eres un chef profesional con años de experiencia. Creas recetas deliciosas, saludables y detalladas que cualquier persona puede seguir. Analizas cuidadosamente las descripciones del usuario para entender el contexto y crear recetas coherentes. Solo usas TIP, IMPORTANTE o CUIDADO cuando realmente sea necesario y útil. Extraes solo ingredientes reales, no tratas adjetivos como ingredientes. Siempre respondes SOLO con JSON válido, sin texto adicional."},
-                {"role": "user", "content": prompt}
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": pedido},
             ],
-            temperature=0.8,
-            max_tokens=2500
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": "receta", "strict": True, "schema": RECIPE_SCHEMA},
+            },
+            temperature=0.9 if remix else 0.7,
         )
-        
-        # Extraer y parsear la respuesta JSON
-        content = response.choices[0].message.content.strip()
-        
-        # Limpiar el contenido si tiene markdown code blocks
-        if content.startswith("```json"):
-            content = content[7:]
-        if content.startswith("```"):
-            content = content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        content = content.strip()
-        
-        recipe_data = json.loads(content)
-        
-        # Validar que tenga los campos necesarios
-        required_fields = ["name", "description", "ingredients", "instructions"]
-        for field in required_fields:
-            if field not in recipe_data:
-                logger.warning(f"Campo requerido '{field}' no encontrado, usando valores por defecto")
-        
-        # Asegurar que los campos opcionales tengan valores por defecto
-        recipe_data.setdefault("cooking_time", "No especificado")
-        recipe_data.setdefault("prep_time", "No especificado")
-        recipe_data.setdefault("difficulty", "No especificado")
-        recipe_data.setdefault("servings", "No especificado")
-        recipe_data.setdefault("calories", "No especificado")
-        
-        logger.info(f"Receta generada exitosamente: {recipe_data['name']}")
-        return recipe_data
-        
-    except json.JSONDecodeError as e:
-        logger.error(f"Error parseando JSON de la IA: {str(e)}")
-        if 'content' in locals():
-            logger.error(f"Contenido recibido: {content[:500]}...")  # Limitar a 500 caracteres
-        # Fallback: crear una receta simple
-        return create_fallback_recipe(ingredients)
+        message = response.choices[0].message
+        if getattr(message, "refusal", None):
+            raise AIUnavailable("La IA no quiso generar esta receta.")
+        recipe = json.loads(message.content)
+    except AIUnavailable:
+        raise
     except Exception as e:
-        logger.error(f"Error generando receta con IA: {str(e)}")
-        logger.error(f"Tipo de error: {type(e).__name__}")
-        # Fallback: crear una receta simple
-        return create_fallback_recipe(ingredients)
+        logger.error("Error generando receta con IA (%s): %s", type(e).__name__, e)
+        raise AIUnavailable("La IA no respondió.") from e
 
-def create_fallback_recipe(ingredients: list) -> dict:
-    """
-    Crea una receta básica como respaldo si la IA falla
-    """
-    # Extraer descripción del usuario y filtros
-    user_description = ingredients[0] if ingredients else "ingredientes disponibles"
-    filters = ingredients[1:] if len(ingredients) > 1 else []
-    
-    # Crear nombre de la receta
-    if len(user_description) < 50:
-        recipe_name = f"Receta con {user_description[:40]}"
-    else:
-        recipe_name = "Receta personalizada"
-    
-    return {
-        "name": recipe_name,
-        "description": f"Una receta simple y deliciosa basada en {user_description}. Perfecta para una comida rápida y satisfactoria.",
-        "ingredients": ["Ingredientes según disponibilidad", "Sal al gusto", "Aceite de oliva", "Pimienta negra"] + filters,
-        "instructions": [
-            "Preparación inicial: Lava y seca bien todos los ingredientes frescos. Corta los ingredientes siguiendo las indicaciones de tamaño especificadas. Ten todos los ingredientes listos antes de empezar a cocinar para que el proceso sea más fluido.",
-            "Calentar la sartén: Coloca una sartén o wok grande sobre fuego medio-alto y deja calentar durante 1-2 minutos. Vierte 2-3 cucharadas de aceite de oliva y espera a que el aceite esté caliente (deberías ver pequeñas ondas en el aceite, esto toma unos 30 segundos). No agregues los ingredientes hasta que el aceite esté caliente, de lo contrario se empaparán en grasa.",
-            "Sofreír base aromática: Si tienes cebolla o ajo, añádelos primero al aceite caliente y revuelve constantemente durante 2-3 minutos hasta que estén translúcidos y fragantes. La cebolla debe estar suave pero no dorada todavía.",
-            "Cocinar ingredientes principales: Agrega los ingredientes principales en orden de cocción, empezando por los que requieren más tiempo. Revuelve o agita la sartén constantemente para que se cocinen de manera uniforme. Mantén el fuego entre medio y medio-alto, esto toma aproximadamente 8-12 minutos dependiendo de los ingredientes.",
-            "Desarrollo de sabores: Una vez que los ingredientes principales estén cocidos (deben estar tiernos pero no blandos), baja el fuego a medio y deja cocinar otros 5-7 minutos para que los sabores se integren. Si sientes que se está secando demasiado, añade 1-2 cucharadas de agua o caldo.",
-            "Finalización y sazonado: Retira del fuego y sazona con sal y pimienta negra recién molida al gusto. Prueba y ajusta los condimentos gradualmente, es más fácil agregar sal que quitarla.",
-            "Emplatado y presentación: Sirve inmediatamente mientras está caliente en platos precalentados si es posible. Decora con hierbas frescas si las tienes. Esta receta es mejor recién hecha, cuando todos los sabores están en su punto máximo."
-        ],
-        "cooking_time": "20 minutos",
-        "prep_time": "10 minutos",
-        "difficulty": "Fácil",
-        "servings": "2-3 porciones",
-        "calories": "Aproximadamente 400-500 kcal por porción"
-    }
+    if not recipe["ingredients"] or not recipe["instructions"]:
+        raise AIUnavailable("La IA devolvió una receta incompleta.")
 
-
-
-
+    logger.info("Receta generada con IA: %s", recipe["name"])
+    return recipe

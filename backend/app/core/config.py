@@ -35,4 +35,6 @@ DATABASE_URL = os.getenv(
     "sqlite:///./recetas.db"
 )
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+# El modelo se puede cambiar sin tocar código. gpt-3.5-turbo, el que se usaba antes, ya no existe.
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
 

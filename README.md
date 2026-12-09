@@ -6,10 +6,14 @@ Sistema que recomienda recetas personalizadas basadas en los ingredientes que ti
 
 ## ✨ Características
 
-- 🎯 **Recomendaciones con IA**: Primero busca entre recetas precargadas; si ninguna coincide, genera una nueva con OpenAI GPT
-- 🛟 **Receta de respaldo**: Si la IA falla o no está configurada, igual devuelve una receta
+- 🎯 **Recomendaciones con IA**: Primero busca entre recetas precargadas; si ninguna coincide, genera una nueva con la API de OpenAI
+- 🧩 **Respuesta siempre completa**: La IA responde con Structured Outputs (un JSON Schema estricto), así la receta llega con todos sus campos
+- 🔁 **Otra versión**: Pide otra receta distinta para el mismo pedido
+- ⭐ **Mis recetas**: Guardá las recetas que te gustan, volvé a abrirlas o borralas. Cada persona ve solo las suyas
+- 🛟 **Errores claros**: Si la IA no responde (por ejemplo, sin crédito), la app lo avisa en lugar de inventar una receta genérica
 - 🔐 **Cuentas de usuario**: Registro e inicio de sesión con contraseñas hasheadas (bcrypt) y tokens JWT
-- 📊 **Base de datos PostgreSQL**: Guarda los usuarios
+- 📊 **Base de datos PostgreSQL**: Guarda los usuarios y sus recetas
+- ✅ **Tests**: pytest cubre la generación, los errores de la IA, la validación y la privacidad de las recetas
 - 🎨 **Interfaz moderna**: Frontend React con diseño responsive
 - ⚡ **API REST**: Backend FastAPI
 
@@ -17,6 +21,7 @@ Sistema que recomienda recetas personalizadas basadas en los ingredientes que ti
 
 - Generar recetas pide sesión, así nadie puede gastar el crédito de OpenAI desde afuera.
 - Los pedidos tienen límite de tamaño: hasta 20 textos de hasta 300 caracteres.
+- Las recetas guardadas son privadas: si pedís una de otra persona, la API responde 404.
 - No hay ninguna ruta pública que liste usuarios. Para verlos en desarrollo, se consulta la base (ver `VER_USUARIOS.md`).
 - Los tokens se firman con `SECRET_KEY` del `.env`. No hay clave escrita en el código.
 - Los errores no muestran detalles internos del servidor.
@@ -85,6 +90,7 @@ Crea un archivo `.env` en la carpeta `backend/` basándote en `backend/.env.exam
 # backend/.env
 DATABASE_URL=postgresql://tu_usuario:tu_contraseña@localhost:5432/recetas_db
 OPENAI_API_KEY=tu_api_key_de_openai
+OPENAI_MODEL=gpt-4.1-mini   # opcional
 SECRET_KEY=una_clave_larga_y_aleatoria
 ```
 
@@ -128,6 +134,16 @@ npm run dev
 
 El frontend estará disponible en: `http://localhost:3000`
 
+### Correr los tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
+Usan una base SQLite temporal y no llaman a OpenAI.
+
 ## 📖 Uso
 
 1. Abre tu navegador en `http://localhost:3000`
@@ -170,12 +186,15 @@ Devuelve el usuario de la sesión. Pide el token.
 ### POST `/recipes/recommend`
 Busca o genera una receta. Pide el token en el header `Authorization: Bearer <token>`.
 
-**Request Body** (el primer texto es la descripción; los demás, filtros):
+**Request Body** (el primer texto es la descripción; los demás, filtros; `remix: true` pide otra versión):
 ```json
 {
-  "ingredients": ["pollo con tomate y cebolla", "30 Minutos"]
+  "ingredients": ["pollo con tomate y cebolla", "30 Minutos"],
+  "remix": false
 }
 ```
+
+Si la IA no está disponible responde `503` con un mensaje para mostrar.
 
 **Response:**
 ```json
@@ -191,11 +210,14 @@ Busca o genera una receta. Pide el token en el header `Authorization: Bearer <to
 }
 ```
 
-### GET `/recipes`
-Obtiene todas las recetas guardadas en la base de datos.
+### POST `/recipes`
+Guarda una receta en "Mis recetas" de la persona que inició sesión.
 
-### GET `/recipes/{recipe_id}`
-Obtiene una receta específica por ID.
+### GET `/recipes`
+Lista las recetas guardadas de la persona que inició sesión.
+
+### GET `/recipes/{recipe_id}` y DELETE `/recipes/{recipe_id}`
+Abren o borran una receta guardada propia. Todas estas rutas piden el token.
 
 ## 🎨 Características de la Interfaz
 
@@ -215,7 +237,7 @@ Obtiene una receta específica por ID.
 ### Error con OpenAI API
 - Verifica que tu API key sea válida
 - Revisa que tengas créditos disponibles en tu cuenta de OpenAI
-- El sistema tiene un fallback que genera recetas básicas si la IA falla
+- Si la IA falla, las recetas precargadas siguen andando y la app avisa con un mensaje claro
 
 ### Puerto en uso
 - Cambia el puerto en `main.py` (backend) o `vite.config.js` (frontend)
@@ -223,9 +245,8 @@ Obtiene una receta específica por ID.
 
 ## 📝 Notas
 
-- Las recetas se generan usando OpenAI GPT-3.5-turbo
+- Las recetas se generan con `gpt-4.1-mini` por defecto; se cambia con `OPENAI_MODEL`
 - El sistema puede sugerir ingredientes adicionales comunes (sal, aceite, especias)
-- Si la IA falla, se genera una receta básica como respaldo
 
 ## 📄 Licencia
 

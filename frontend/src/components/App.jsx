@@ -11,7 +11,18 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [user, setUser] = useState(null)
+  const [saved, setSaved] = useState([])
+  const [view, setView] = useState('recipe') // 'recipe' o 'saved'
+  const [lastRequest, setLastRequest] = useState(null)
+  const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
+
+  const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
+  const errorText = (err, fallback) => {
+    // detail puede venir como lista (errores de validación): solo se muestra si es texto
+    const detail = err.response?.data?.detail
+    return typeof detail === 'string' ? detail : fallback
+  }
 
   const availableFilters = [
     'Comida Rápida',
@@ -41,7 +52,9 @@ function App() {
     // Verificar que el token sea válido
     axios.get(`${API_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` }
-    }).catch(() => {
+    }).then(() =>
+      axios.get(`${API_URL}/recipes`, { headers: { Authorization: `Bearer ${token}` } })
+    ).then((r) => setSaved(r.data)).catch(() => {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       navigate('/login')
@@ -62,44 +75,68 @@ function App() {
     }
   }
 
-  const getRecipe = async () => {
-    if (!mealDescription.trim()) {
+  const getRecipe = async (remix = false) => {
+    if (!remix && !mealDescription.trim()) {
       setError('Por favor describe tu comida o ingredientes')
       return
     }
 
-    if (mealDescription.trim().length > 300) {
+    if (!remix && mealDescription.trim().length > 300) {
       setError('La descripción puede tener hasta 300 caracteres')
       return
     }
 
     setLoading(true)
     setError(null)
-    setRecipe(null)
+    setView('recipe')
 
     try {
-      const token = localStorage.getItem('token')
-      
-      // Enviar la descripción completa junto con los filtros
-      // La IA procesará mejor el contexto completo
-      const ingredients = [mealDescription.trim()].concat(selectedFilters)
-      
+      // "Otra versión" repite el último pedido; si no, se arma uno nuevo con la descripción y los filtros
+      const ingredients = remix ? lastRequest : [mealDescription.trim()].concat(selectedFilters)
       const response = await axios.post(
         `${API_URL}/recipes/recommend`,
-        { ingredients: ingredients },
-        {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        }
+        { ingredients, remix },
+        { headers: authHeaders() }
       )
       setRecipe(response.data)
+      setLastRequest(ingredients)
     } catch (err) {
-      // detail puede venir como lista (errores de validación): solo se muestra si es texto
-      const detail = err.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : 'Error al generar la receta. Por favor intenta de nuevo.')
-      console.error('Error:', err)
+      setError(errorText(err, 'Error al generar la receta. Por favor intenta de nuevo.'))
     } finally {
       setLoading(false)
     }
+  }
+
+  const saveRecipe = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { id, ...data } = recipe
+      const response = await axios.post(`${API_URL}/recipes`, data, { headers: authHeaders() })
+      setRecipe(response.data)
+      setSaved([response.data, ...saved])
+    } catch (err) {
+      setError(errorText(err, 'No se pudo guardar la receta.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteRecipe = async (target) => {
+    if (!window.confirm(`¿Borrar "${target.name}" de tus recetas?`)) return
+    try {
+      await axios.delete(`${API_URL}/recipes/${target.id}`, { headers: authHeaders() })
+      setSaved(saved.filter((r) => r.id !== target.id))
+      if (recipe?.id === target.id) setRecipe(null)
+    } catch (err) {
+      setError(errorText(err, 'No se pudo borrar la receta.'))
+    }
+  }
+
+  const openSaved = (r) => {
+    setRecipe(r)
+    setLastRequest(null)
+    setView('recipe')
   }
 
   return (
@@ -115,6 +152,13 @@ function App() {
             </div>
             {user && (
               <div className="user-menu">
+                <button
+                  onClick={() => setView(view === 'saved' ? 'recipe' : 'saved')}
+                  className="btn-logout"
+                  aria-pressed={view === 'saved'}
+                >
+                  Mis recetas ({saved.length})
+                </button>
                 <span className="user-name">{user.first_name} {user.last_name}</span>
                 <button onClick={handleLogout} className="btn-logout">
                   Salir
@@ -168,7 +212,7 @@ function App() {
           <div className="btn-wrapper">
             <button
               className="btn-primary"
-              onClick={getRecipe}
+              onClick={() => getRecipe(false)}
               disabled={loading || !mealDescription.trim()}
             >
               {loading ? 'Generando receta...' : 'Encuéntrame recetas'}
@@ -187,7 +231,28 @@ function App() {
 
       {/* Columna Derecha - Scrollable */}
       <div className="right-column">
-        {recipe ? (
+        {view === 'saved' ? (
+          <div className="saved-list">
+            <h2 className="recipe-title">Mis recetas</h2>
+            {saved.length === 0 ? (
+              <p className="recipe-description">Todavía no guardaste ninguna. Cuando una receta te guste, tocá "Guardar".</p>
+            ) : (
+              saved.map((r) => (
+                <div key={r.id} className="saved-item">
+                  <button className="saved-open" onClick={() => openSaved(r)}>
+                    <span className="saved-name">{r.name}</span>
+                    <span className="saved-meta">
+                      {[r.cooking_time, r.difficulty, r.servings].filter(Boolean).join(' · ')}
+                    </span>
+                  </button>
+                  <button className="btn-secondary" onClick={() => deleteRecipe(r)} aria-label={`Borrar ${r.name}`}>
+                    Borrar
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        ) : recipe ? (
           <div className="recipe-card">
             <h2 className="recipe-title">{recipe.name}</h2>
             <p className="recipe-description">{recipe.description}</p>
@@ -235,6 +300,24 @@ function App() {
                 ✨ Generado con Inteligencia Artificial
               </div>
             )}
+
+            <div className="recipe-actions">
+              {recipe.id ? (
+                <>
+                  <span className="saved-badge">Guardada en Mis recetas</span>
+                  <button className="btn-secondary" onClick={() => deleteRecipe(recipe)}>Borrar</button>
+                </>
+              ) : (
+                <button className="btn-primary" onClick={saveRecipe} disabled={saving}>
+                  {saving ? 'Guardando...' : 'Guardar'}
+                </button>
+              )}
+              {lastRequest && (
+                <button className="btn-secondary" onClick={() => getRecipe(true)} disabled={loading}>
+                  {loading ? 'Pensando otra...' : 'Otra versión'}
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="empty-state">
