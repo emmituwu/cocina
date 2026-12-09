@@ -4,6 +4,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import App from './components/App'
 import Login from './components/Login'
 import Register from './components/Register'
+import '@fontsource-variable/plus-jakarta-sans'
+import '@fontsource-variable/fraunces'
 import './styles/index.css'
 
 // Componente para proteger rutas

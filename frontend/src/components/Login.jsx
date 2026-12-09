@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import axios from 'axios'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { API_URL } from '../config/api'
-import '../styles/Login.css'
+import AuthLayout from './AuthLayout'
+import { Spinner } from './ui'
 
 function Login() {
   const [username, setUsername] = useState('')
@@ -10,14 +11,8 @@ function Login() {
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
-  const location = useLocation()
-
-  useEffect(() => {
-    // Mostrar mensaje de registro exitoso si existe
-    if (location.state?.message) {
-      alert(location.state.message)
-    }
-  }, [location])
+  // Mensaje que deja el registro al terminar ("Tu cuenta está lista…")
+  const notice = useLocation().state?.message
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -25,74 +20,59 @@ function Login() {
     setLoading(true)
 
     try {
-      const response = await axios.post(`${API_URL}/auth/login`, {
-        username,
-        password
-      })
-
-      // Guardar token y datos del usuario
+      const response = await axios.post(`${API_URL}/auth/login`, { username, password })
       localStorage.setItem('token', response.data.access_token)
       localStorage.setItem('user', JSON.stringify(response.data.user))
-
-      // Redirigir a la aplicación
       navigate('/app')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Error al iniciar sesión')
+      const detail = err.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'No pudimos iniciar sesión. Revisá tu conexión e intentá de nuevo.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <div className="auth-logo">
-          <img src="/logo.png" alt="Smart Chef" className="login-logo" />
+    <AuthLayout
+      title="Hola de nuevo"
+      subtitle="Ingresá para seguir cocinando."
+      footer={<>¿No tenés cuenta? <Link to="/register">Creala gratis</Link></>}
+    >
+      <form className="auth-form" onSubmit={handleSubmit}>
+        {notice && !error && <div className="alert alert-success" role="status">{notice}</div>}
+        {error && <div className="alert" role="alert">{error}</div>}
+
+        <div className="input-group">
+          <label htmlFor="username">Usuario</label>
+          <input
+            type="text"
+            id="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            required
+          />
         </div>
 
-        {error && (
-          <div className="error-message">
-            {error}
-          </div>
-        )}
+        <div className="input-group">
+          <label htmlFor="password">Contraseña</label>
+          <input
+            type="password"
+            id="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="username">Nombre de Usuario</label>
-            <input
-              type="text"
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              placeholder="Tu nombre de usuario"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="password">Contraseña</label>
-            <input
-              type="password"
-              id="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              placeholder="Tu contraseña"
-            />
-          </div>
-
-          <p className="auth-link">
-            ¿No tienes cuenta? <a href="/register">Regístrate aquí</a>
-          </p>
-
-          <button type="submit" disabled={loading} className="btn-primary">
-            {loading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
-          </button>
-        </form>
-      </div>
-    </div>
+        <button type="submit" disabled={loading} className="btn btn-primary btn-block">
+          {loading && <Spinner />}
+          {loading ? 'Ingresando…' : 'Ingresar'}
+        </button>
+      </form>
+    </AuthLayout>
   )
 }
 
 export default Login
-
