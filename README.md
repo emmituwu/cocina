@@ -2,7 +2,7 @@
 
 Sistema que recomienda recetas personalizadas basadas en los ingredientes que tienes disponibles, utilizando Inteligencia Artificial para generar recetas creativas y deliciosas.
 
-![Demo: se describe un desayuno rápido con huevos, se elige el filtro Comida Rápida y aparece la receta con ingredientes y pasos](docs/demo.gif)
+![Demo: se describe un desayuno rápido con huevos, se elige el filtro Comida Rápida, aparece la receta, se tildan ingredientes y se guarda en Mis recetas](docs/demo.gif)
 
 ## ✨ Características
 
